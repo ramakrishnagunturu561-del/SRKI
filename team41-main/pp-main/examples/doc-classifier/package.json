@@ -1,0 +1,40 @@
+{
+  "name": "doc-classifier",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "tsx backend/src/server.ts",
+    "dev": "tsx watch backend/src/server.ts",
+    "test": "tsx test/verify_contract_engine.ts"
+  },
+  "keywords": [],
+  "author": "ilikh",
+  "contributors": [
+    "ilikh"
+  ],
+  "license": "ISC",
+  "dependencies": {
+    "@fastify/multipart": "^9.4.0",
+    "@fastify/static": "^9.0.0",
+    "@google/generative-ai": "^0.24.1",
+    "@types/nodemailer": "^7.0.11",
+    "adm-zip": "^0.5.16",
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^17.3.1",
+    "fastify": "^5.8.2",
+    "mammoth": "^1.12.0",
+    "mongoose": "^8.9.1",
+    "nodemailer": "^8.0.4",
+    "pdf-parse": "^2.4.5"
+  },
+  "devDependencies": {
+    "@types/adm-zip": "^0.5.8",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^25.5.0",
+    "pdfkit": "^0.18.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}

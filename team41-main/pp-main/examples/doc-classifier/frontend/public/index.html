@@ -1,0 +1,2300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aurora.ai Legal Document Intelligence</title>
+  <style>
+    /* Toast Notification */
+    #toast-container {
+      position: fixed;
+      top: 40px;
+      right: 40px;
+      z-index: 10000;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      pointer-events: none;
+    }
+    .toast {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 16px 20px;
+      box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+      border-left: 6px solid var(--primary);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      pointer-events: auto;
+      animation: toastSlideIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+      min-width: 350px;
+      max-width: 450px;
+    }
+    .toast.success { border-left-color: var(--accent-green); }
+    .toast.info { border-left-color: var(--primary); }
+    .toast-icon {
+      width: 40px;
+      height: 40px;
+      background: rgba(74, 114, 255, 0.1);
+      border-radius: 10px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      color: var(--primary);
+      flex-shrink: 0;
+    }
+    .toast.success .toast-icon { background: rgba(5, 205, 153, 0.1); color: var(--accent-green); }
+    .toast-content h5 { font-size: 0.95rem; font-weight: 700; color: var(--text-main); margin-bottom: 2px; }
+    .toast-content p { font-size: 0.85rem; color: var(--text-light); line-height: 1.4; }
+    @keyframes toastSlideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    @keyframes toastFadeOut { to { opacity: 0; transform: translateY(-10px); } }
+
+    /* Output Insight Card */
+    .insight-card {
+      background: #fdfbff;
+      border: 1px solid #efe8ff;
+      border-radius: 12px;
+      padding: 16px 20px;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 20px;
+      margin-top: 10px;
+      box-shadow: 0 4px 15px rgba(134, 92, 250, 0.02);
+    }
+    .insight-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .insight-label {
+      font-size: 0.65rem;
+      color: #7c8db5;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+    .insight-value {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #1b2559;
+    }
+  </style>
+  <link rel="stylesheet" href="/public/style.css" />
+  <link rel="stylesheet" href="/public/contract.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</head>
+<body>
+  <!-- Auth View (Hidden by default or shown if not logged in) -->
+  <div id="auth-view" class="hidden-auth">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="auth-logo">
+          <svg viewBox="0 0 24 24" fill="none" class="sparkle-icon" style="width: 28px; height: 28px;">
+            <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" fill="var(--primary)"/>
+          </svg>
+        </div>
+        <h2>Aurora.ai</h2>
+        <p id="auth-subtitle">Welcome back! Please login to your account.</p>
+      </div>
+
+      <div class="auth-tabs">
+        <div class="auth-tab active" id="tab-login" onclick="toggleAuthMode('login')">Login</div>
+        <div class="auth-tab" id="tab-signup" onclick="toggleAuthMode('signup')">Sign Up</div>
+      </div>
+
+      <div class="auth-form">
+        <div class="auth-input-group hidden-auth" id="group-name">
+          <label>Full Name</label>
+          <input type="text" id="auth-name" placeholder="Enter your name" />
+        </div>
+        <div class="auth-input-group">
+          <label>Email Address</label>
+          <input type="email" id="auth-email" placeholder="name@example.com" />
+        </div>
+        <div class="auth-input-group">
+          <label>Password</label>
+          <input type="password" id="auth-pass" placeholder="••••••••" />
+        </div>
+        <button class="btn btn-auth" id="btn-auth-submit" onclick="handleAuthSubmit()">Login</button>
+      </div>
+
+      <div class="auth-footer">
+        <p id="auth-footer-text">Secure access to your legal intelligence</p>
+      </div>
+    </div>
+  </div>
+  
+  <!-- Toast Container -->
+  <div id="toast-container"></div>
+  
+  <div class="app-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo">
+          <div class="logo-icon">
+            <svg viewBox="0 0 24 24" fill="none" class="sparkle-icon">
+              <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" fill="white"/>
+            </svg>
+          </div>
+          <div class="logo-text">
+            <h2>Aurora.ai</h2>
+            <p>Legal Document<br>Intelligence</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <h4 class="section-title">NAVIGATION</h4>
+        <ul class="nav-list" id="nav-list">
+          <li class="nav-item active" data-target="dashboard-view">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+            Dashboard
+          </li>
+          <li class="nav-item" data-target="analyze-view">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+            Analyze Document
+          </li>
+          <li class="nav-item" data-target="library-view">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+            Document Library
+          </li>
+          <li class="nav-item" data-target="schedules-view">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+            Upcoming Schedules
+          </li>
+        </ul>
+      </div>
+
+      <div class="sidebar-section scrollable">
+        <h4 class="section-title">AI FEATURES</h4>
+        <div class="ai-feature-card">
+          <div class="ai-feature-header">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            </div>
+            <div>
+              <h5>Smart Analysis</h5>
+              <span>Powered by AI</span>
+            </div>
+          </div>
+          <ul class="feature-bullets">
+            <li class="bullet green">Clause Detection</li>
+            <li class="bullet blue">Risk Assessment</li>
+            <li class="bullet purple">Plain Language</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="user-panel" style="margin-bottom: 12px; padding: 12px; background: #f8fafd; border-radius: 12px; border: 1px solid var(--border-light); overflow: hidden;">
+          <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px; min-width: 0;">
+            <div class="assistant-avatar" id="user-avatar-initial" style="width: 34px; height: 34px; min-width: 34px; flex-shrink: 0; font-size: 0.85rem;">U</div>
+            <div class="user-meta" style="min-width: 0; flex: 1; overflow: hidden;">
+              <h5 id="user-display-name-sidebar" title="" style="font-weight: 700; color: var(--text-main); font-size: 0.88rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">User</h5>
+              <span style="font-size: 0.7rem; color: var(--text-light); opacity: 0.9;">Standard Account</span>
+            </div>
+          </div>
+          <button class="logout-btn" style="width: 100%; justify-content: center;" onclick="logout()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px;"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+            Logout
+          </button>
+        </div>
+        <div class="assistant-card">
+          <div class="assistant-avatar">AI</div>
+          <div class="assistant-info">
+            <h5 style="margin: 0; font-size: 0.85rem;">Legal AI Assistant</h5>
+            <span style="font-size: 0.75rem;">Verified Protection</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      
+      <!-- ================= DASHBOARD VIEW ================= -->
+      <div id="dashboard-view" class="view-section active">
+        <!-- Hero Header -->
+        <header class="hero">
+          <div class="sparkle-badge"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" fill="white"/></svg></div>
+          <h1 class="hero-title">Legal Intelligence</h1>
+          <p class="hero-subtitle">Transform complex legal documents into plain language insights with AI-<br>powered analysis</p>
+          
+          <div class="analyze-actions" style="display: flex; flex-direction: row; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 8px;">
+            <button class="btn btn-primary" id="analyze-main-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+              Analyze Document
+              <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </button>
+            <button onclick="logout()" class="header-logout-btn" title="Sign out of your account" style="background: #ffffff; border: 1px solid #e0e5f2; color: #2b3674; box-shadow: 0 2px 8px rgba(43, 54, 116, 0.08); height: 44px; padding: 0 16px; border-radius: 12px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 16px; color: #ee5d50;"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+              Logout
+            </button>
+            <button class="icon-btn bell-nav-btn" title="View Upcoming Deadlines" style="background: #ffffff; color: #4a72ff; border: 1px solid #e0e5f2; box-shadow: 0 2px 8px rgba(43, 54, 116, 0.08); width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="pointer-events: none; width: 18px; height: 18px;"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+            </button>
+            <button class="icon-btn settings-btn" title="Notification Settings (Email)" style="background: #ffffff; color: #2b3674; border: 1px solid #e0e5f2; box-shadow: 0 2px 8px rgba(43, 54, 116, 0.08); width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 18px; height: 18px;"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Stats Grid -->
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-content">
+              <span class="stat-label">Total Documents</span>
+              <div class="stat-value" id="stat-total-docs">0</div>
+              <div class="stat-trend trend-up">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 7L13.5 15.5L8.5 10.5L2 17"></path><path d="M16 7H22V13"></path></svg>
+                <span id="stat-total-trend">0%</span> <span class="trend-text">vs last week</span>
+              </div>
+            </div>
+            <div class="stat-icon icon-blue">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-content">
+              <span class="stat-label">Completed Analyses</span>
+              <div class="stat-value" id="stat-completed">0</div>
+              <div class="stat-trend trend-up">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 7L13.5 15.5L8.5 10.5L2 17"></path><path d="M16 7H22V13"></path></svg>
+                <span id="stat-completed-trend">0%</span> <span class="trend-text">vs last week</span>
+              </div>
+            </div>
+            <div class="stat-icon icon-green">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-content">
+              <span class="stat-label">High Risk Documents</span>
+              <div class="stat-value" id="stat-high-risk">0</div>
+              <div class="stat-trend trend-up">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 7L13.5 15.5L8.5 10.5L2 17"></path><path d="M16 7H22V13"></path></svg>
+                <span id="stat-risk-trend">0%</span> <span class="trend-text">vs last week</span>
+              </div>
+            </div>
+            <div class="stat-icon icon-red">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-content">
+              <span class="stat-label">Avg Processing Time</span>
+              <div class="stat-value" id="stat-avg-time">0s</div>
+              <div class="stat-trend trend-up">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 7L13.5 15.5L8.5 10.5L2 17"></path><path d="M16 7H22V13"></path></svg>
+                <span id="stat-time-trend">0%</span> <span class="trend-text">vs last week</span>
+              </div>
+            </div>
+            <div class="stat-icon icon-purple">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dashboard Sections -->
+        <div class="dashboard-sections">
+          <div class="panel recent-docs-panel">
+            <div class="panel-header">
+              <h3>Recent Documents</h3>
+              <button class="btn btn-small outline" onclick="switchView('library-view')">View All</button>
+            </div>
+            <div class="doc-list" id="dashboard-recent-docs">
+              <!-- Real documents will be injected here -->
+            </div>
+          </div>
+
+          <div class="panel quick-actions-panel">
+            <div class="panel-header">
+              <h3><svg class="sparkle-small" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg> Quick Actions</h3>
+            </div>
+            
+            <div class="action-card drop-trigger">
+              <div class="action-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+              </div>
+              <div class="action-content">
+                <h4>Analyze Document</h4>
+                <p>Upload and analyze a new legal document</p>
+              </div>
+              <button class="btn-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+              </button>
+            </div>
+          </div>
+            
+          <!-- Deadline Reminders Widget -->
+          <div class="panel reminder-widget" id="dashboard-reminders">
+            <h4>Upcoming Deadlines</h4>
+            <div id="reminder-list">
+              <!-- Reminders injected via JS -->
+               <div style="font-size:0.85rem; color:var(--text-light); text-align:center; padding: 10px 0;">No deadlines found</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= ANALYZE VIEW ================= -->
+      <div id="analyze-view" class="view-section hidden">
+        <header class="analyze-header">
+          <button class="icon-btn back-btn" id="back-to-dashboard">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+          </button>
+          <div class="analyze-title-group">
+            <h2 class="analyze-title">Document Analysis</h2>
+            <p class="analyze-subtitle">Upload and analyze legal documents with AI</p>
+          </div>
+          <button onclick="logout()" class="header-logout-btn" style="margin-left: auto;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 16px;"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+            Logout
+          </button>
+        </header>
+
+        <div class="big-dropzone drop-trigger" id="main-droparea">
+          <div class="big-drop-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+            <div class="big-sparkle"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" fill="white"/></svg></div>
+          </div>
+          
+          <h3>Upload Legal Document</h3>
+          <p class="drop-desc">Drag & drop your legal document here or click to browse. Our AI will analyze it in seconds and provide clear insights.</p>
+          
+          <div class="drop-controls">
+            <button class="btn btn-primary drop-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg> Choose Document</button>
+            <span class="file-hint"><span class="dot"></span> Supports PDF, DOC, DOCX • Max 10MB</span>
+          </div>
+
+          <!-- Bottom feature cards inside the dropzone layout -->
+          <div class="inline-features">
+            <div class="f-card">
+               <div class="f-icon green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg></div>
+               <h5>Smart Analysis</h5>
+               <p>AI identifies risks, obligations, and</p>
+            </div>
+            <div class="f-card">
+               <div class="f-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></div>
+               <h5>Plain Language</h5>
+               <p>Complex legal terms translated</p>
+            </div>
+            <div class="f-card">
+               <div class="f-icon purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg></div>
+               <h5>Interactive Q&A</h5>
+               <p>Ask questions about your</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= LIBRARY VIEW ================= -->
+      <div id="library-view" class="view-section hidden">
+        <header class="lib-header">
+          <div class="analyze-title-group">
+            <h2 class="analyze-title">Document Library</h2>
+            <p class="analyze-subtitle">Manage and review your analyzed documents</p>
+          </div>
+          <div style="display: flex; gap: 12px; align-items: center; margin-left: auto;">
+            <button onclick="logout()" class="header-logout-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 16px;"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+              Logout
+            </button>
+            <button class="btn btn-primary" id="lib-analyze-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+              Analyze New Document
+            </button>
+          </div>
+        </header>
+
+        <div class="lib-filters">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="text" placeholder="Search documents..." id="lib-search" />
+          </div>
+          <div class="filter-actions-group">
+            <div class="filter-select-wrap">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+              <select id="lib-status-filter" class="filter-select">
+                <option value="all">All Status</option>
+                <option value="upcoming">Has Deadline</option>
+                <option value="expired">Expired</option>
+                <option value="none">No Deadline</option>
+              </select>
+            </div>
+            <div class="filter-select-wrap">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+              <select id="lib-risk-filter" class="filter-select">
+                <option value="all">All Risk</option>
+                <option value="low">Low Risk</option>
+                <option value="medium">Medium Risk</option>
+                <option value="high">High Risk</option>
+              </select>
+            </div>
+            <button class="btn btn-small outline" style="border-color: #ff4d4d; color: #ff4d4d;" onclick="clearHistory()">Clear History</button>
+          </div>
+        </div>
+
+        <div class="lib-grid" id="lib-grid">
+           <!-- Cards appended via JS -->
+        </div>
+      </div>
+
+      <!-- GLOBAL CAPTURE/REPORT UI -->
+      <!-- We place this fixed at the center or bottom so it works in both views -->
+      <div class="global-overlay hidden" id="loading">
+        <div class="progress-modal">
+          <div class="pm-header">
+            <div class="pm-icon bounce">
+              <div class="c-logo">C</div>
+            </div>
+            <h3 id="pm-title">Extracting Text</h3>
+            <p id="pm-subtitle">Reading document content...</p>
+            <div class="pm-file-badge">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="file-icon"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+              <span id="pm-filename">filename.pdf</span>
+            </div>
+          </div>
+
+          <div class="pm-progress-section">
+            <div class="pm-progress-label">
+              <span>Processing Progress</span>
+              <span id="pm-percent">0%</span>
+            </div>
+            <div class="pm-progress-track">
+              <div class="pm-progress-fill" id="pm-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="pm-steps">
+            <div class="pm-step active" id="step-1">
+              <div class="pm-step-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg></div>
+              <div class="pm-step-text">
+                 <h4>Extracting Text</h4>
+                 <p>Reading document content...</p>
+              </div>
+              <div class="pm-step-spinner" id="spinner-1"><div class="mini-spin blue"></div></div>
+            </div>
+            
+            <div class="pm-step" id="step-2">
+              <div class="pm-step-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg></div>
+              <div class="pm-step-text">
+                 <h4>AI Analysis</h4>
+                 <p>Analyzing legal content and risks...</p>
+              </div>
+              <div class="pm-step-spinner hidden" id="spinner-2"><div class="mini-spin grey"></div></div>
+            </div>
+            
+            <div class="pm-step" id="step-3">
+              <div class="pm-step-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg></div>
+              <div class="pm-step-text">
+                 <h4>Analysis Complete</h4>
+                 <p>Ready for review!</p>
+              </div>
+              <div class="pm-step-spinner hidden" id="spinner-3"><div class="mini-spin green"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Schedules View -->
+      <div id="schedules-view" class="view-section hidden">
+        <div class="view-header">
+          <div class="header-main">
+            <h1>Upcoming Schedules & Deadlines</h1>
+            <p>Track and manage important dates from your analyzed documents.</p>
+          </div>
+          <div class="user-nav-actions" style="display: flex; align-items: center; gap: 15px;">
+            <button onclick="logout()" class="header-logout-btn" title="Sign out of your account">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 16px;"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+              Logout
+            </button>
+            <button class="icon-btn bell-nav-btn" title="View Recent Notifications">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="pointer-events: none;"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+            </button>
+            <button class="icon-btn settings-btn" title="Notification Settings (Email)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            </button>
+          </div>
+        </div>
+        <div class="schedules-grid" id="schedules-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 24px;">
+           <!-- JS will populate -->
+        </div>
+      </div>
+
+      <!-- ================= DETAILED RESULT VIEW ================= -->
+      <div id="result-view" class="view-section hidden">
+         <header class="result-header-bar" style="display:flex; align-items:center; justify-content: space-between; gap:16px; margin-bottom: 24px;">
+           <div style="display:flex; align-items:center; gap:16px;">
+             <button class="icon-btn back-btn" onclick="switchView('library-view')" title="Go back">
+               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+             </button>
+             <h2 class="analyze-title">Analysis Results</h2>
+           </div>
+           <div class="user-nav-actions" style="display: flex; align-items: center; gap: 15px;">
+              <button onclick="logout()" class="header-logout-btn" title="Sign out of your account">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 16px;"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                Logout
+              </button>
+              <button class="icon-btn bell-nav-btn" title="View Recent Notifications">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="pointer-events: none;"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+              </button>
+              <button class="icon-btn settings-btn" title="Notification Settings (Email)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+              </button>
+            </div>
+         </header>
+
+        <div class="result-layout">
+          <!-- Left Column: Main Content -->
+          <div class="result-main">
+            <!-- Header Card -->
+            <div class="res-header-card">
+              <div class="res-header-left">
+                <div class="res-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+                </div>
+                <div class="res-title-info" style="margin: 10px 0;">
+                  <h3 style="color: #2b3674; font-weight: 700; border-left: 4px solid var(--accent-purple); padding-left: 14px; font-size: 1.1rem; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:16px;"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+                    Output
+                  </h3>
+                  
+                  <div class="insight-card">
+                    <div class="insight-item">
+                      <span class="insight-label">Document Type</span>
+                      <span id="res-val-type" class="insight-value">Unknown</span>
+                    </div>
+                    <div class="insight-item">
+                      <span class="insight-label">Confidence Score</span>
+                      <span id="res-val-conf" class="insight-value">98%</span>
+                    </div>
+                    <div class="insight-item">
+                      <span class="insight-label">Processing Time</span>
+                      <span id="res-val-time" class="insight-value">27.27 sec</span>
+                    </div>
+                  </div>
+
+                  <div id="res-meta-badges" style="display: flex; gap: 12px; align-items: center; margin-top: 18px;">
+                    <span class="lib-badge badge-low" id="res-risk-badge" style="padding: 5px 12px; font-size: 0.75rem;">LOW RISK</span>
+                    <span class="deadline-badge deadline-safe" id="res-deadline-badge" style="display:none;">No Deadline</span>
+                    <span class="res-status-text" style="font-size: 0.8rem; color: #7c8db5; font-weight: 500;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px; margin-right:6px;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg> Verified</span>
+                  </div>
+                </div>
+              </div>
+              <div class="res-header-right">
+                <button class="btn btn-small outline" id="res-listen-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg> Listen</button>
+                <a class="btn btn-small outline" id="res-pdf-report-btn" href="#" style="text-decoration:none;display:none;">PDF Report</a>
+                <a class="btn btn-small outline" id="res-annotated-pdf-btn" href="#" style="text-decoration:none;display:none;">Annotated PDF</a>
+                <button class="btn btn-small outline" id="res-export-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg> Export</button>
+                <button class="btn btn-small outline" id="res-share-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg> Share</button>
+              </div>
+            </div>
+
+            <!-- Tabs -->
+            <div class="res-tabs">
+              <button class="res-tab active" data-tab="tab-summary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg> Summary</button>
+              <button class="res-tab" data-tab="tab-clauses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg> Clauses (<span id="res-clause-count">0</span>)</button>
+              <button class="res-tab" data-tab="tab-risks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg> Risks</button>
+              <button class="res-tab hidden" id="tab-btn-highlight" data-tab="tab-highlight">Highlighted Contract</button>
+              <button class="res-tab hidden" id="tab-btn-missing" data-tab="tab-missing">Missing Clauses</button>
+              <button class="res-tab" data-tab="tab-next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg> Next Steps</button>
+            </div>
+
+            <!-- Tab Content Area -->
+            <div class="res-content-box">
+              <div id="tab-summary" class="tab-pane active">
+                <h4 class="pane-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg> Plain Language Summary</h4>
+                <div class="pane-text" id="res-summary-text">Summary goes here...</div>
+                
+                <div class="highlights-box">
+                  <h5><svg viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/></svg> Key Highlights</h5>
+                  <ul class="highlights-list" id="res-highlights-list">
+                    <li>Highlight 1</li>
+                  </ul>
+                </div>
+              </div>
+              
+              <div id="tab-clauses" class="tab-pane hidden">
+                <h4 class="pane-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg> Extracted Clauses</h4>
+                <ul class="res-list" id="res-clauses-list"></ul>
+              </div>
+
+              <div id="tab-risks" class="tab-pane hidden">
+                <h4 class="pane-title text-red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg> Identified Risks</h4>
+                <ul class="res-list risks-list" id="res-risks-list"></ul>
+              </div>
+              
+              <div id="tab-highlight" class="tab-pane hidden">
+                <div class="ci-viewer-toolbar">
+                  <div class="ci-legend">
+                    <span><i class="ci-legend-dot" style="background:#dc2626;"></i>Critical / High</span>
+                    <span><i class="ci-legend-dot" style="background:#f97316;"></i>Medium</span>
+                    <span><i class="ci-legend-dot" style="background:#eab308;"></i>Low</span>
+                    <span><i class="ci-legend-dot" style="background:#16a34a;"></i>No Identified Risk</span>
+                  </div>
+                </div>
+                <div class="ci-explain-box hidden" id="unified-explain-box" style="margin-bottom:12px;"></div>
+                <div class="ci-doc-surface" id="unified-doc-surface" style="max-height:520px;"></div>
+              </div>
+
+              <div id="tab-missing" class="tab-pane hidden">
+                <h4 class="pane-title">Missing & Unclear Provisions</h4>
+                <div id="unified-missing-list"></div>
+              </div>
+
+              <div id="tab-next" class="tab-pane hidden">
+                <h4 class="pane-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg> Recommended Next Steps</h4>
+                <p class="pane-text">Based on the analysis, here are the suggested actions to take.</p>
+                <ul class="res-list highlights-list" id="res-next-list">
+                  <li>Review the identified risks carefully.</li>
+                  <li>Consult legal counsel if necessary.</li>
+                  <li>Proceed with signing if terms are acceptable.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: AI Sidebar -->
+          <aside class="ai-assistant-sidebar">
+            <div class="ai-sidebar-header">
+              <div class="ai-sidebar-title">
+                <div class="ai-sidebar-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg></div>
+                <h4>AI Assistant</h4>
+                <span class="lib-badge badge-low badge-small"><span class="dot-green"></span> Ready</span>
+              </div>
+              <p>Ask questions about your document</p>
+            </div>
+            
+            <div class="ai-suggestions" id="ai-chat-messages" style="overflow-y: auto; display: flex; flex-direction: column;">
+              <div id="ai-welcome-state">
+                <div class="ai-sugg-title"><svg viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/></svg> Try asking:</div>
+                <button class="ai-sugg-btn" onclick="sendChat('What are the main risks in this document?')">What are the main risks in this document?</button>
+                <button class="ai-sugg-btn" onclick="sendChat('What are my obligations under this agreement?')">What are my obligations under this agreement?</button>
+                <button class="ai-sugg-btn" onclick="sendChat('Are there any hidden fees or costs?')">Are there any hidden fees or costs?</button>
+              </div>
+            </div>
+            
+            <div class="ai-input-area">
+              <div class="ai-input-box">
+                <input type="text" id="ai-chat-input" placeholder="Ask a question about this document..." onkeypress="if(event.key === 'Enter') { sendChat(this.value); this.value = ''; }" />
+                <button class="ai-send-btn" onclick="const i = document.getElementById('ai-chat-input'); sendChat(i.value); i.value = '';"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg></button>
+              </div>
+              <div class="ai-tip">
+                <span class="bulb">💡</span> <strong>Tip:</strong> Ask specific questions about clauses, obligations, risks, or terms you don't understand.
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      <!-- Generic hidden file input used anywhere -->
+      <input type="file" id="fileNode" hidden accept="application/pdf,image/*,text/plain,.zip" multiple />
+      
+      <!-- Batch Results Overlay -->
+      <div class="global-overlay hidden" id="batch-results-modal">
+        <div class="result-card" style="max-width: 800px; width: 90%;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid var(--bg-color); padding-bottom: 15px;">
+            <h3 style="color: var(--primary); font-size: 1.4rem;">📊 Batch Processing Summary</h3>
+            <button class="icon-btn" onclick="document.getElementById('batch-results-modal').classList.add('hidden')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+          </div>
+          <p id="batch-stats-text" style="margin-bottom: 20px; font-weight: 500; color: var(--text-light); text-align: left;"></p>
+          <div id="batch-items-list" style="display: flex; flex-direction: column; gap: 12px; max-height: 50vh; overflow-y: auto; padding-right: 8px;">
+            <!-- Items added dynamically -->
+          </div>
+          <div style="margin-top: 25px; display: flex; justify-content: flex-end; gap: 12px; align-items: center;">
+            <button id="batch-listen-btn" class="btn outline" style="display: flex; align-items: center; gap: 8px;">
+               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 18px;"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
+               Listen to Summary
+            </button>
+            <div style="flex-grow: 1;"></div>
+            <button class="btn outline" onclick="document.getElementById('batch-results-modal').classList.add('hidden'); switchView('library-view');">Go to Library</button>
+            <button class="btn btn-primary" onclick="document.getElementById('batch-results-modal').classList.add('hidden')">Done</button>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Share Modal -->
+      <div class="global-overlay hidden" id="share-modal">
+        <div class="overlay-box share-box">
+          <div class="share-modal-header">
+            <h3>Share Analysis Results</h3>
+            <button class="close-overlay-btn" onclick="document.getElementById('share-modal').classList.add('hidden')">&times;</button>
+          </div>
+          <p class="share-modal-desc">Select a platform to share the document insights.</p>
+          <div class="share-grid">
+            <button class="share-item" id="share-whatsapp">
+              <div class="s-icon s-whatsapp"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L0 24l6.335-1.662c1.72.937 3.659 1.432 5.631 1.433h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg></div>
+              <span>WhatsApp</span>
+            </button>
+            <button class="share-item" id="share-gmail">
+              <div class="s-icon s-gmail"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 010 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L12 9.573l8.073-6.08c1.618-1.214 3.927-.059 3.927 1.964z"/></svg></div>
+              <span>Gmail</span>
+            </button>
+            <button class="share-item" id="share-gdrive">
+              <div class="s-icon s-gdrive"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.71 3.502L1.15 15l3.446 6.002L11.157 9.505zM9.73 9.505l3.444 6.002H24.002L20.554 3.502zM22.846 16.507H6.556L3.111 22.51h16.289z"/></svg></div>
+              <span>G Drive</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <!-- Global Chat Widget -->
+      <div class="global-chat-widget">
+        <div class="global-chat-window hidden" id="global-chat-window">
+          <div class="global-chat-header">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg> Library AI</h3>
+            <button class="close-overlay-btn" style="color:white;" onclick="toggleGlobalChat()">&times;</button>
+          </div>
+          <div class="global-chat-messages" id="global-chat-messages">
+            <div style="font-size: 0.9rem; color: #64748b; text-align: center; margin-bottom: 20px;">Ask me anything about your uploaded documents!</div>
+          </div>
+          <div class="global-chat-input-area">
+            <input type="text" id="global-chat-input" placeholder="Search your library..." onkeypress="if(event.key === 'Enter') { sendGlobalChat(); }" />
+            <button onclick="sendGlobalChat()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg></button>
+          </div>
+        </div>
+        <button class="global-chat-btn" onclick="toggleGlobalChat()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+        </button>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="global-overlay hidden" id="settings-modal">
+    <div class="overlay-box" style="max-width: 500px; padding: 24px; background: white; border-radius: 16px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h3 style="color: var(--primary); margin: 0;">Notification Settings</h3>
+        <button class="icon-btn" onclick="document.getElementById('settings-modal').classList.add('hidden')" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: var(--text-light);">&times;</button>
+      </div>
+      <div style="margin-bottom: 20px;">
+        <label style="display: block; margin-bottom: 8px; font-weight: 600; font-size: 0.9rem; color: var(--text-main);">Your Email Address</label>
+        <input type="email" id="user-email-input" placeholder="e.g. yourname@gmail.com" style="width: 100%; padding: 12px; border: 1px solid var(--border-light); border-radius: 8px; font-size: 1rem;" />
+        <p style="font-size: 0.8rem; color: var(--text-light); margin-top: 8px;">Reminders will be sent to this email when you click "Notify Me" on a document.</p>
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 12px;">
+        <button class="btn outline" onclick="document.getElementById('settings-modal').classList.add('hidden')">Cancel</button>
+        <button class="btn btn-primary" id="save-settings-btn">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Auth & Data State
+    let authMode = 'login';
+    let currentUser = null;
+    let docHistory = [];
+
+    async function checkSession() {
+      const session = localStorage.getItem('aurora_session');
+      if (session) {
+        currentUser = JSON.parse(session);
+        
+        // Force logout if session is old (no mongo ID)
+        if (!currentUser.id) {
+          console.warn("Legacy session detected. Clearing...");
+          logout();
+          return;
+        }
+
+        document.getElementById('auth-view').classList.add('hidden-auth');
+        
+        const name = currentUser.name || currentUser.email.split('@')[0];
+        const nameElements = document.querySelectorAll('[id^="user-display-name"]');
+        nameElements.forEach(el => {
+          el.textContent = name;
+          el.title = currentUser.email ? `${name} (${currentUser.email})` : name;
+        });
+        const avatarEl = document.getElementById('user-avatar-initial');
+        if (avatarEl && name) avatarEl.textContent = name.trim().charAt(0).toUpperCase();
+        
+        // Load documents from MongoDB
+        try {
+          const response = await fetch(`/api/documents/${currentUser.id}`);
+          if (response.ok) {
+            docHistory = await response.json();
+          } else {
+            // Fallback to local storage if DB is unreachable
+            const localKey = `docHistory_${currentUser.email}`;
+            docHistory = JSON.parse(localStorage.getItem(localKey)) || [];
+          }
+        } catch (err) {
+          console.error("Failed to fetch documents from DB, using fallback:", err);
+          const localKey = `docHistory_${currentUser.email}`;
+          docHistory = JSON.parse(localStorage.getItem(localKey)) || [];
+        }
+        renderLibrary();
+        updateDashboard();
+      } else {
+        document.getElementById('auth-view').classList.remove('hidden-auth');
+      }
+    }
+
+    function toggleAuthMode(mode) {
+      authMode = mode;
+      const tabLogin = document.getElementById('tab-login');
+      const tabSignup = document.getElementById('tab-signup');
+      const groupName = document.getElementById('group-name');
+      const btnSubmit = document.getElementById('btn-auth-submit');
+      const subtitle = document.getElementById('auth-subtitle');
+
+      if (mode === 'signup') {
+        tabSignup.classList.add('active');
+        tabLogin.classList.remove('active');
+        groupName.classList.remove('hidden-auth');
+        btnSubmit.textContent = 'Create Account';
+        subtitle.textContent = 'Join Aurora.ai to manage your legal docs.';
+      } else {
+        tabLogin.classList.add('active');
+        tabSignup.classList.remove('active');
+        groupName.classList.add('hidden-auth');
+        btnSubmit.textContent = 'Login';
+        subtitle.textContent = 'Welcome back! Please login to your account.';
+      }
+    }
+
+    async function handleAuthSubmit() {
+      const name = document.getElementById('auth-name').value.trim();
+      const email = document.getElementById('auth-email').value.trim().toLowerCase();
+      const pass = document.getElementById('auth-pass').value;
+
+      if (!email || !pass || (authMode === 'signup' && !name)) {
+        alert('Please fill in all fields');
+        return;
+      }
+
+      const btn = document.getElementById('btn-auth-submit');
+      const prevLabel = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = authMode === 'signup' ? 'Creating...' : 'Logging in...';
+
+      const endpoint = authMode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
+      const body = { email, password: pass };
+      if (authMode === 'signup') body.name = name;
+
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        
+        const data = await response.json();
+        if (response.ok) {
+          if (data.token) localStorage.setItem('aurora_token', data.token);
+          const resolvedName = (data.user && data.user.name) || name || (data.user && data.user.email ? data.user.email.split('@')[0] : 'User');
+          loginUser({ ...data.user, name: resolvedName });
+        } else {
+          alert(data.error || 'Authentication failed');
+        }
+      } catch (err) {
+        alert('Connection error. Is the server running?');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prevLabel;
+      }
+    }
+
+    // Allow pressing Enter in auth inputs to submit
+    ['auth-name', 'auth-email', 'auth-pass'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') handleAuthSubmit();
+      });
+    });
+
+    async function loginUser(user) {
+      localStorage.setItem('aurora_session', JSON.stringify(user));
+      currentUser = user;
+      document.getElementById('auth-view').classList.add('hidden-auth');
+      
+      const name = user.name || user.email.split('@')[0];
+      const nameElements = document.querySelectorAll('[id^="user-display-name"]');
+      nameElements.forEach(el => {
+        el.textContent = name;
+        el.title = user.email ? `${name} (${user.email})` : name;
+      });
+      const avatarEl = document.getElementById('user-avatar-initial');
+      if (avatarEl && name) avatarEl.textContent = name.trim().charAt(0).toUpperCase();
+      
+      // Load docs from DB
+      try {
+        const response = await fetch(`/api/documents/${user.id}`);
+        if (response.ok) {
+          docHistory = await response.json();
+        }
+      } catch (err) {
+        console.error("Fetch docs error:", err);
+      }
+      
+      renderLibrary();
+      updateDashboard();
+    }
+
+    function logout() {
+      localStorage.removeItem('aurora_session');
+      localStorage.removeItem('aurora_token');
+      currentUser = null;
+      document.getElementById('auth-view').classList.remove('hidden-auth');
+      
+      // Reset docHistory and state
+      docHistory = [];
+      renderLibrary();
+      updateDashboard();
+      
+      // Clear forms
+      document.getElementById('auth-name').value = '';
+      document.getElementById('auth-email').value = '';
+      document.getElementById('auth-pass').value = '';
+    }
+
+    function updateDashboard() {
+      renderLibrary();
+      updateDashboardStats();
+      updateReminders();
+    }
+
+    // Navigation logic
+    const navItems = document.querySelectorAll('.nav-item');
+    const views = document.querySelectorAll('.view-section');
+    const backBtn = document.getElementById('back-to-dashboard');
+    
+    async function clearHistory() {
+      if (confirm('Are you sure you want to clear all document history? Note: This only clears your current session view for now. Please delete documents individually to remove them from the database permanently.')) {
+        docHistory = [];
+        renderLibrary();
+        updateDashboard();
+        switchView('dashboard-view');
+      }
+    }
+    
+    function switchView(viewId) {
+      if(!viewId) return;
+      views.forEach(v => v.classList.add('hidden'));
+      document.getElementById(viewId).classList.remove('hidden');
+      
+      navItems.forEach(item => {
+        if(item.dataset.target === viewId) item.classList.add('active');
+        else item.classList.remove('active');
+      });
+    }
+
+    navItems.forEach(item => {
+      item.addEventListener('click', () => switchView(item.dataset.target));
+    });
+
+    backBtn.addEventListener('click', () => switchView('dashboard-view'));
+
+    // Upload logic
+    const fileNode = document.getElementById('fileNode');
+    const loading = document.getElementById('loading');
+    let currentReportText = '';
+    
+    // Middle button in landing page
+    document.getElementById('analyze-main-btn').addEventListener('click', () => switchView('analyze-view'));
+    
+    // Notification Logic
+    let userEmail = localStorage.getItem('userEmail') || '';
+    
+    document.getElementById('save-settings-btn').addEventListener('click', () => {
+      const email = document.getElementById('user-email-input').value;
+      if (!email || !email.includes('@')) {
+        alert('Please enter a valid email address');
+        return;
+      }
+      userEmail = email;
+      localStorage.setItem('userEmail', email);
+      document.getElementById('settings-modal').classList.add('hidden');
+      alert('Settings saved!');
+    });
+
+    document.querySelectorAll('.settings-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('user-email-input').value = userEmail;
+        document.getElementById('settings-modal').classList.remove('hidden');
+      });
+    });
+
+    document.getElementById('res-notify-btn')?.addEventListener('click', async () => {
+      if (!userEmail) {
+        alert('Please set your email address in Settings first!');
+        document.getElementById('settings-modal').classList.remove('hidden');
+        return;
+      }
+
+      const activeDoc = docHistory[currentViewIndex];
+      if (!activeDoc) return;
+
+      const btn = document.getElementById('res-notify-btn');
+      const originalText = btn.innerHTML;
+      btn.innerHTML = 'Sending...';
+      btn.disabled = true;
+
+      try {
+        const response = await fetch('/api/notify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: userEmail,
+            docTitle: activeDoc.title,
+            dueDate: activeDoc.due_date || 'N/A'
+          })
+        });
+
+        if (response.ok) {
+          alert('Notification sent!');
+        } else {
+          alert('Failed to send notification.');
+        }
+      } catch (err) {
+        alert('Error connecting to notification service.');
+      } finally {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+      }
+    });
+
+    function renderSchedules() {
+      const grid = document.getElementById('schedules-grid');
+      if (!grid) return;
+      
+      const docsWithDeadlines = docHistory.filter(d => d.due_date);
+      
+      if (docsWithDeadlines.length === 0) {
+        grid.innerHTML = `
+          <div style="grid-column: 1/-1; padding: 60px 40px; text-align: center; background: white; border-radius: 20px; border: 1px solid var(--border-light); display: flex; flex-direction: column; align-items: center; gap: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.02); margin-top: 10px; animation: fadeIn 0.4s ease-out;">
+            <div style="width: 56px; height: 56px; background: rgba(74, 114, 255, 0.08); border-radius: 14px; display: flex; align-items: center; justify-content: center; color: var(--primary); margin-bottom: 4px;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 26px;"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            </div>
+            <div>
+              <h3 style="margin: 0 0 6px 0; color: var(--text-main); font-size: 1.25rem; font-weight: 700;">No Deadlines Found</h3>
+              <p style="color: var(--text-light); font-size: 0.95rem; max-width: 380px; margin: 0 auto; line-height: 1.5;">When you analyze documents with due dates, they will appear here with automated reminders and urgency tracking.</p>
+            </div>
+            <button class="btn btn-primary" onclick="switchView('analyze-view')" style="padding: 10px 24px; border-radius: 12px; font-weight: 600; font-size: 0.9rem; display: flex; align-items: center; gap: 8px;">
+               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 16px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+               Extract First Deadline
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      // Sort by date (nearest first)
+      docsWithDeadlines.sort((a, b) => new Date(a.due_date) - new Date(b.due_date));
+
+      grid.innerHTML = docsWithDeadlines.map((doc, idx) => {
+        const dueDate = new Date(doc.due_date);
+        const now = new Date();
+        now.setHours(0,0,0,0);
+        
+        const diffTime = dueDate - now;
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        
+        let status = 'Upcoming';
+        let statusClass = 'badge-low';
+        let accentColor = '#10b981'; // Green
+        
+        if (diffDays < 0) {
+          status = 'Overdue';
+          statusClass = 'badge-high';
+          accentColor = '#ef4444'; // Red
+        } else if (diffDays === 0) {
+          status = 'Due Today';
+          statusClass = 'badge-high'; // Using red or orange
+          accentColor = '#f59e0b'; // Amber
+        } else if (diffDays <= 7) {
+          status = 'Due Soon';
+          statusClass = 'badge-med';
+          accentColor = '#f59e0b';
+        }
+
+        return `
+          <div class="stat-card" style="flex-direction: column; align-items: flex-start; gap: 0; padding: 0; overflow: hidden; position: relative; border-top: 4px solid ${accentColor}; transition: transform 0.2s ease, box-shadow 0.2s ease;" onmouseover="this.style.transform='translateY(-4px)'; this.style.boxShadow='0 12px 24px rgba(0,0,0,0.1)'" onmouseout="this.style.transform='none'; this.style.boxShadow='var(--shadow-sm)'">
+            <div style="padding: 24px; width: 100%;">
+              <div style="display: flex; justify-content: space-between; width: 100%; align-items: flex-start; margin-bottom: 20px;">
+                <div style="background: ${accentColor}15; padding: 12px; border-radius: 14px; color: ${accentColor};">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width: 20px;"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+                </div>
+                <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px;">
+                  <span class="lib-badge ${statusClass}" style="margin:0; font-weight: 700; background: ${accentColor}; color: white; border: none; padding: 4px 12px;">${status.toUpperCase()}</span>
+                  ${diffDays >= 0 ? `<span style="font-size: 0.75rem; font-weight: 600; color: ${accentColor};">${diffDays === 0 ? 'Action needed today' : diffDays + ' days remaining'}</span>` : `<span style="font-size: 0.75rem; font-weight: 600; color: #ef4444;">Delayed by ${Math.abs(diffDays)} days</span>`}
+                </div>
+              </div>
+              
+              <h3 style="margin: 0 0 12px 0; font-size: 1.2rem; color: var(--text-main); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">${doc.title}</h3>
+              
+              <div style="display: flex; items: center; gap: 8px; margin-bottom: 20px;">
+                 <div style="width: 8px; height: 8px; border-radius: 50%; background: ${accentColor};"></div>
+                 <span style="font-size: 0.9rem; font-weight: 600; color: var(--text-light); text-transform: uppercase; letter-spacing: 0.5px;">${doc.documentType}</span>
+              </div>
+
+              <div style="background: var(--bg-color); border-radius: 12px; padding: 12px 16px; margin-bottom: 24px; border-left: 3px solid ${accentColor};">
+                <span style="display: block; font-size: 0.75rem; color: var(--text-light); margin-bottom: 4px;">DEADLINE</span>
+                <span style="font-size: 1.1rem; font-weight: 700; color: var(--text-main);">${new Date(doc.due_date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</span>
+              </div>
+
+              <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-light); padding-top: 16px;">
+                 <div style="display: flex; flex-direction: column;">
+                    <span style="font-size: 0.7rem; color: var(--text-light);">PROCESSED ON</span>
+                    <span style="font-size: 0.85rem; font-weight: 500; color: var(--text-main);">${doc.date}</span>
+                 </div>
+                 <div style="display: flex; gap: 8px; align-items: center;">
+                   <a href="${buildGCalURL(doc.title, doc.due_date, doc.summary)}" target="_blank" class="gcal-btn" title="Add to Google Calendar">
+                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                     Google Calendar
+                   </a>
+                   <button class="btn btn-small outline" onclick="viewDocumentByTitle('${doc.title}')" style="border-radius: 10px; padding: 8px 16px; font-weight: 600;">Open Analysis</button>
+                 </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Add renderSchedules call to switchView if target is schedules-view
+    const originalSwitchView = switchView;
+    switchView = function(viewId) {
+      originalSwitchView(viewId);
+      if (viewId === 'schedules-view') renderSchedules();
+    };
+
+    function viewDocumentByTitle(title) {
+      const idx = docHistory.findIndex(d => d.title === title);
+      if (idx !== -1) viewDocument(idx);
+    }
+    const quickActionCard = document.querySelector('.quick-actions-panel .drop-trigger');
+    if (quickActionCard) {
+      quickActionCard.addEventListener('click', () => switchView('analyze-view'));
+    }
+
+    // Actual upload triggers (only on the analysis page)
+    const triggers = document.querySelectorAll('#analyze-view .drop-trigger, #analyze-view .drop-btn');
+    
+    // Bind all upload triggers
+    triggers.forEach(t => {
+      t.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fileNode.click();
+      });
+      // Handle drag and drop on triggers
+      t.addEventListener('dragover', (e) => { e.preventDefault(); t.classList.add('drag-hover'); });
+      t.addEventListener('dragleave', (e) => { t.classList.remove('drag-hover'); });
+      t.addEventListener('drop', (e) => {
+        e.preventDefault();
+        t.classList.remove('drag-hover');
+        if (e.dataTransfer.files.length) handleBulkUpload(e.dataTransfer.files);
+      });
+    });
+
+    fileNode.addEventListener('change', (e) => {
+      if (e.target.files.length) handleBulkUpload(e.target.files);
+    });
+
+
+
+    document.getElementById('lib-analyze-btn').addEventListener('click', () => switchView('analyze-view'));
+
+
+    const getReportText = (data) => {
+      const clausesStr = (data.clauses || []).map(c => '- ' + c).join('\n');
+      const risksStr = (data.risks || []).map(r => '- ' + r).join('\n');
+      return "--- DocInsight AI Report ---\n\n" +
+        "Type: " + data.documentType + "\n" +
+        "Confidence: " + data.confidenceScore + "\n\n" +
+        "SUMMARY:\n" + data.summary + "\n\n" +
+        "KEY CLAUSES:\n" + clausesStr + "\n\n" +
+        "RISKS & RED FLAGS:\n" + risksStr + "\n";
+    };
+
+    // Google Calendar URL builder
+    function buildGCalURL(title, dueDate, description) {
+      const date = new Date(dueDate);
+      const pad = n => String(n).padStart(2, '0');
+      const dateStr = `${date.getFullYear()}${pad(date.getMonth()+1)}${pad(date.getDate())}`;
+      const nextDay = new Date(date);
+      nextDay.setDate(nextDay.getDate() + 1);
+      const nextStr = `${nextDay.getFullYear()}${pad(nextDay.getMonth()+1)}${pad(nextDay.getDate())}`;
+      const params = new URLSearchParams({
+        action: 'TEMPLATE',
+        text: `Deadline: ${title}`,
+        dates: `${dateStr}/${nextStr}`,
+        details: description || `Document deadline set via Aurora.ai. Title: ${title}`,
+        sf: 'true'
+      });
+      return `https://calendar.google.com/calendar/render?${params.toString()}`;
+    }
+
+
+    function renderLibrary(searchTerm = '', statusFilter = 'all', riskFilter = 'all') {
+      const libGrid = document.getElementById('lib-grid');
+      const emptyState = document.getElementById('empty-state');
+      if (!libGrid) return;
+
+      // Read current filter values from dropdowns if not passed
+      if (!searchTerm) searchTerm = document.getElementById('lib-search')?.value || '';
+      if (statusFilter === 'all') statusFilter = document.getElementById('lib-status-filter')?.value || 'all';
+      if (riskFilter === 'all') riskFilter = document.getElementById('lib-risk-filter')?.value || 'all';
+      
+      let filteredDocs = docHistory;
+
+      // Text search filter
+      if (searchTerm) {
+        const term = searchTerm.toLowerCase();
+        filteredDocs = filteredDocs.filter(d => {
+          const searchable = [
+            d.title,
+            d.summary,
+            d.documentType,
+            ...(d.clauses || []),
+            ...(d.risks || [])
+          ].join(' ').toLowerCase();
+          return searchable.includes(term);
+        });
+      }
+
+      // Status filter
+      if (statusFilter !== 'all') {
+        filteredDocs = filteredDocs.filter(d => {
+          const hasDue = d.due_date && d.due_date !== 'null';
+          if (statusFilter === 'none') return !hasDue;
+          if (statusFilter === 'upcoming') return hasDue;
+          if (statusFilter === 'expired') {
+            if (!hasDue) return false;
+            return new Date(d.due_date) < new Date();
+          }
+          return true;
+        });
+      }
+
+      // Risk filter
+      if (riskFilter !== 'all') {
+        filteredDocs = filteredDocs.filter(d => {
+          const riskCount = (d.risks || []).length;
+          if (riskFilter === 'high') return riskCount > 2;
+          if (riskFilter === 'medium') return riskCount > 0 && riskCount <= 2;
+          if (riskFilter === 'low') return riskCount === 0;
+          return true;
+        });
+      }
+
+      libGrid.innerHTML = '';
+      
+      if (filteredDocs.length === 0) {
+        if (emptyState) emptyState.classList.remove('hidden');
+        if (searchTerm) {
+           libGrid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: var(--text-light);">No documents matched "${searchTerm}"</div>`;
+        }
+      } else {
+        if (emptyState) emptyState.classList.add('hidden');
+        
+        // Group by category
+        const groups = {};
+        filteredDocs.forEach((doc) => {
+            const realIdx = docHistory.indexOf(doc);
+            const cat = doc.documentType || 'Unknown';
+            if (!groups[cat]) groups[cat] = [];
+            groups[cat].push({ doc, idx: realIdx });
+        });
+
+        // Alphabetical sort of categories
+        Object.keys(groups).sort().forEach(category => {
+          const folderHeader = document.createElement('div');
+          folderHeader.className = 'folder-header';
+          folderHeader.style.cssText = "grid-column: 1 / -1; margin: 24px 0 12px; display: flex; align-items: center; justify-content: space-between; color: var(--text-main); font-weight: 700; font-size: 1.1rem; border-bottom: 1px solid var(--border-light); padding-bottom: 8px;";
+          
+          const headerLeft = document.createElement('div');
+          headerLeft.style.cssText = "display: flex; align-items: center; gap: 10px;";
+          headerLeft.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:20px; color:var(--primary);"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg> 📁 ${category} (${groups[category].length})`;
+          
+          const actionsContainer = document.createElement('div');
+          actionsContainer.style.cssText = "display: flex; gap: 8px; align-items: center;";
+          
+          const downloadBtn = document.createElement('button');
+          downloadBtn.className = 'btn btn-small outline';
+          downloadBtn.style.cssText = "font-size: 0.72rem; padding: 4px 10px; height: auto; border-radius: 6px; display: flex; align-items: center; gap: 6px;";
+          downloadBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:12px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg> Analysis ZIP`;
+          downloadBtn.onclick = (e) => downloadGroup(category, groups[category], e.currentTarget);
+          
+          const mediaBtn = document.createElement('button');
+          mediaBtn.className = 'btn btn-small outline';
+          mediaBtn.style.cssText = "font-size: 0.72rem; padding: 4px 10px; height: auto; border-radius: 6px; display: flex; align-items: center; gap: 6px; border-color: var(--primary); color: var(--primary);";
+          mediaBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:12px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg> Media ZIP`;
+          mediaBtn.onclick = (e) => downloadMediaGroup(category, groups[category], e.currentTarget);
+
+          actionsContainer.appendChild(downloadBtn);
+          actionsContainer.appendChild(mediaBtn);
+          
+          folderHeader.appendChild(headerLeft);
+          folderHeader.appendChild(actionsContainer);
+          libGrid.appendChild(folderHeader);
+          groups[category].forEach(({ doc, idx }) => {
+            const unifiedScore = doc.riskScore && typeof doc.riskScore.overallScore === 'number'
+              ? doc.riskScore.overallScore
+              : Math.min(100, (doc.risks || []).length * 20);
+            const riskClass = unifiedScore >= 50 ? 'badge-high' : unifiedScore >= 25 ? 'badge-med' : 'badge-low';
+            const riskLevel = doc.riskScore?.overallCategory || (unifiedScore >= 50 ? 'HIGH RISK' : unifiedScore >= 25 ? 'MEDIUM RISK' : 'LOW RISK');
+            const riskPercent = unifiedScore;
+            
+            const shortTitle = doc.title.length > 25 ? doc.title.substring(0, 25) + '...' : doc.title;
+            const shortSumm = doc.summary ? doc.summary.substring(0, 120) + '...' : 'No summary available.';
+
+            const card = document.createElement('div');
+            card.className = 'lib-card';
+            card.innerHTML = `
+              <div class="lib-card-header">
+                <h4 title="${doc.title}">${shortTitle}</h4>
+                <span class="lib-badge ${riskClass}">${riskLevel}</span>
+              </div>
+              <div class="lib-status green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg> Completed</div>
+              <p class="lib-summary">${shortSumm}</p>
+              <div class="lib-meta">
+                <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg> ${doc.date}</span>
+                <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg> ${riskPercent}% risk</span>
+                ${doc.due_date && doc.due_date !== 'null' ? '<span style="color:#e69b00; font-weight:600;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20m-7-7l7 7 7-7"/></svg> Due: ' + doc.due_date + '</span>' : ''}
+              </div>
+              <div class="lib-actions">
+                <button class="lib-btn-view" onclick="viewDocument(${idx})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg> View Results</button>
+                <button class="lib-btn-view" onclick="openOriginalDocument('${doc.documentType}', '${doc.title}')" style="background: rgba(74, 144, 226, 0.1); color: #4a90e2; border-color: rgba(74, 144, 226, 0.3);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg> View Document</button>
+                <button class="lib-btn-download" onclick="downloadDocumentIdx(${idx})" title="Download Analysis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg></button>
+                <button class="lib-btn-delete" onclick="deleteDocument('${doc._id || idx}', ${idx})" style="background:rgba(211,47,47,0.1); color:#d32f2f; border:none; padding:8px; border-radius:8px; cursor:pointer;" title="Delete Document"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg></button>
+              </div>
+            `;
+            libGrid.appendChild(card);
+          });
+        });
+      }
+      updateDashboardStats();
+      updateReminders();
+    }
+
+    function updateReminders() {
+      const list = document.getElementById('reminder-list');
+      if (!list) return;
+      list.innerHTML = '';
+      
+      const deadlines = docHistory.filter(d => d.due_date && d.due_date !== 'null');
+      if(deadlines.length === 0) {
+        list.innerHTML = '<div style="font-size:0.85rem; color:var(--text-light); text-align:center; padding: 10px 0;">No active deadlines</div>';
+        return;
+      }
+      
+      deadlines.forEach(doc => {
+        let statusClass = 'deadline-safe';
+        let statusText = 'Upcoming';
+        // Naive parsing for demo
+        const due = new Date(doc.due_date);
+        const diff = (due - new Date()) / (1000 * 60 * 60 * 24);
+        
+        if (diff < 0) { statusClass = 'deadline-expired'; statusText = 'Expired'; }
+        else if (diff <= (doc.reminder_days || 7)) { statusClass = 'deadline-expiring'; statusText = 'Expiring Soon'; }
+        
+        const item = document.createElement('div');
+        item.className = 'reminder-item';
+        item.innerHTML = `
+          <div class="reminder-info">
+            <h5 title="${doc.title}">${doc.title.length > 20 ? doc.title.substring(0, 20)+'...' : doc.title}</h5>
+            <p>Due: ${doc.due_date}</p>
+          </div>
+          <div class="deadline-badge ${statusClass}">${statusText}</div>
+        `;
+        list.appendChild(item);
+      });
+    }
+
+    function updateDashboardStats() {
+      const total = docHistory.length;
+      const highRiskCount = docHistory.filter(d =>
+        (d.riskScore && typeof d.riskScore.overallScore === 'number')
+          ? d.riskScore.overallScore >= 50
+          : (d.risks && d.risks.length > 2)
+      ).length;
+      
+      let totalTime = 0;
+      docHistory.forEach(d => {
+        if (d.processingTime && typeof d.processingTime === 'string') {
+          const t = parseFloat(d.processingTime.replace(' sec', ''));
+          if (!isNaN(t)) totalTime += t;
+        }
+      });
+      const avgTime = total > 0 ? (totalTime / total).toFixed(1) : 0;
+
+      document.getElementById('stat-total-docs').innerText = total;
+      document.getElementById('stat-completed').innerText = total;
+      document.getElementById('stat-high-risk').innerText = highRiskCount;
+      document.getElementById('stat-avg-time').innerText = avgTime + 's';
+      
+      // Update Trends relative to total
+      document.getElementById('stat-total-trend').innerText = total > 0 ? '+' + (total * 10) + '%' : '0%';
+      document.getElementById('stat-completed-trend').innerText = total > 0 ? '+100%' : '0%';
+      document.getElementById('stat-risk-trend').innerText = highRiskCount > 0 ? '+15%' : '0%';
+      document.getElementById('stat-time-trend').innerText = total > 0 ? '-5%' : '0%';
+
+      // Update Recent Documents on Dashboard
+      const dashboardRecent = document.getElementById('dashboard-recent-docs');
+      if (!dashboardRecent) return;
+      dashboardRecent.innerHTML = '';
+      
+      if (total === 0) {
+        dashboardRecent.innerHTML = '<div style="text-align: center; padding: 20px; color: var(--text-light); font-size: 0.9rem;">No documents analyzed yet.</div>';
+      } else {
+        docHistory.slice(0, 3).forEach((doc, index) => {
+          const item = document.createElement('div');
+          item.className = 'doc-item';
+          item.style.cursor = 'pointer';
+          item.onclick = () => viewDocument(index);
+          
+          const rVal = doc.riskScore && typeof doc.riskScore.overallScore === 'number'
+            ? doc.riskScore.overallScore
+            : Math.min(100, (doc.risks || []).length * 20);
+          const riskClass = rVal >= 50 ? 'high' : rVal >= 25 ? 'med' : 'low';
+          
+          item.innerHTML = `
+            <div class="doc-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg></div>
+            <div class="doc-item-details">
+              <h4>${doc.title} <svg class="verified-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg></h4>
+              <p style="font-size: 0.8rem; color: var(--text-light); margin: 4px 0; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;">${doc.summary || 'Analysis complete'}</p>
+              <div class="doc-meta">
+                <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg> ${doc.date}</span>
+                <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg> ${rVal}% risk</span>
+              </div>
+            </div>
+            <div class="doc-risk-badge ${riskClass}">${riskClass.toUpperCase()}</div>
+          `;
+          dashboardRecent.appendChild(item);
+        });
+      }
+    }
+
+    function showToast(title, message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `toast ${type}`;
+      
+      const icon = type === 'success' 
+        ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:20px;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>`
+        : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:20px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>`;
+
+      toast.innerHTML = `
+        <div class="toast-icon">${icon}</div>
+        <div class="toast-content">
+          <h5>${title}</h5>
+          <p>${message}</p>
+        </div>
+      `;
+      container.appendChild(toast);
+      
+      setTimeout(() => {
+        toast.style.animation = 'toastFadeOut 0.5s forwards';
+        setTimeout(() => toast.remove(), 500);
+      }, 5000);
+    }
+
+    let activeViewedDoc = null;
+
+    function escapeSafe(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function viewDocument(idx) {
+      const data = docHistory[idx];
+      if (!data) return;
+      activeViewedDoc = data;
+      
+      currentReportText = getReportText(data);
+      // Populate labels
+      document.getElementById('res-val-type').innerText = (data.isContract && data.contractType) ? data.contractType : (data.documentType || 'Unknown Type');
+      document.getElementById('res-val-conf').innerText = data.confidenceScore || '0%';
+      document.getElementById('res-val-time').innerText = data.processingTime || '0 sec';
+      
+      const riskPercent = data.riskScore && typeof data.riskScore.overallScore === 'number'
+        ? data.riskScore.overallScore
+        : Math.min(100, (data.risks || []).length * 20);
+      const riskLevel = data.riskScore?.overallCategory || (riskPercent >= 50 ? 'HIGH RISK' : riskPercent >= 25 ? 'MEDIUM RISK' : 'LOW RISK');
+      const riskClass = riskPercent >= 50 ? 'badge-high' : riskPercent >= 25 ? 'badge-med' : 'badge-low';
+      
+      const riskBadge = document.getElementById('res-risk-badge');
+      riskBadge.className = 'lib-badge ' + riskClass;
+      riskBadge.innerText = riskLevel + ' (' + riskPercent + '/100)';
+
+      // Unified PDF Report & Annotated Contract PDF buttons
+      const pdfReportBtn = document.getElementById('res-pdf-report-btn');
+      const annotPdfBtn = document.getElementById('res-annotated-pdf-btn');
+      const hasDbId = data._id && !String(data._id).startsWith('local_');
+      if (pdfReportBtn) {
+        pdfReportBtn.style.display = hasDbId ? 'inline-flex' : 'none';
+        if (hasDbId) pdfReportBtn.href = `/api/documents/${encodeURIComponent(data._id)}/report-pdf`;
+      }
+      if (annotPdfBtn) {
+        annotPdfBtn.style.display = (hasDbId && data.isContract) ? 'inline-flex' : 'none';
+        if (hasDbId && data.isContract) annotPdfBtn.href = `/api/documents/${encodeURIComponent(data._id)}/annotated-pdf`;
+      }
+
+      // Toggle Contract-specific tabs inside the unified Result View
+      const tabBtnHighlight = document.getElementById('tab-btn-highlight');
+      const tabBtnMissing = document.getElementById('tab-btn-missing');
+      const isContract = Boolean(data.isContract);
+      if (tabBtnHighlight) tabBtnHighlight.classList.toggle('hidden', !isContract);
+      if (tabBtnMissing) tabBtnMissing.classList.toggle('hidden', !isContract);
+
+      if (isContract) {
+        renderUnifiedHighlightViewer(data);
+        renderUnifiedMissingClauses(data);
+      }
+      
+      const deadlineBadge = document.getElementById('res-deadline-badge');
+      if (data.due_date && data.due_date !== 'null') {
+         deadlineBadge.style.display = 'inline-block';
+         deadlineBadge.innerText = 'Due: ' + data.due_date;
+         
+         const diff = (new Date(data.due_date) - new Date()) / (1000 * 60 * 60 * 24);
+         if (diff < 0) deadlineBadge.className = 'deadline-badge deadline-expired';
+         else if (diff <= (data.reminder_days||7)) deadlineBadge.className = 'deadline-badge deadline-expiring';
+         else deadlineBadge.className = 'deadline-badge deadline-safe';
+      } else {
+         deadlineBadge.style.display = 'none';
+      }
+      
+      document.getElementById('res-summary-text').innerText = data.summary || 'No summary available.';
+      
+      document.getElementById('res-clause-count').innerText = (data.clauses || []).length;
+      const cList = document.getElementById('res-clauses-list');
+      cList.innerHTML = '';
+      (data.clauses || []).forEach(clause => {
+        const li = document.createElement('li'); li.innerText = clause; cList.appendChild(li);
+      });
+      
+      const rList = document.getElementById('res-risks-list');
+      rList.innerHTML = '';
+      (data.risks || []).forEach(risk => {
+        const li = document.createElement('li'); li.innerText = risk; rList.appendChild(li);
+      });
+      
+      const hList = document.getElementById('res-highlights-list');
+      const hlSection = hList.closest('.highlights-box');
+      hList.innerHTML = '';
+      
+      const highlights = data.clauses && data.clauses.length > 0 ? data.clauses.slice(0, 3) : [];
+      
+      if (highlights.length > 0) {
+        hlSection.style.display = 'block';
+        highlights.forEach(hl => {
+          const li = document.createElement('li'); 
+          li.innerText = hl; 
+          hList.appendChild(li);
+        });
+      } else {
+        hlSection.style.display = 'none';
+      }
+      
+      loading.classList.add('hidden');
+      switchView('result-view');
+    }
+
+    function renderUnifiedHighlightViewer(data) {
+      const surface = document.getElementById('unified-doc-surface');
+      const explainBox = document.getElementById('unified-explain-box');
+      if (!surface) return;
+      if (explainBox) explainBox.classList.add('hidden');
+
+      const pages = Array.isArray(data.pages) ? data.pages : [];
+      const clauses = Array.isArray(data.contractClauses) ? data.contractClauses : [];
+      if (!pages.length) {
+        surface.innerHTML = '<div style="color:#64748b;">Full page text unavailable for highlighting.</div>';
+        return;
+      }
+
+      const hlClass = (lvl) => {
+        const s = String(lvl || '').toUpperCase();
+        if (s.includes('CRITICAL') || s.includes('HIGH')) return 'ci-hl-red';
+        if (s.includes('MEDIUM')) return 'ci-hl-orange';
+        if (s.includes('LOW')) return 'ci-hl-yellow';
+        return 'ci-hl-green';
+      };
+
+      surface.innerHTML = pages.map((page) => {
+        const pageClauses = clauses.map((c, idx) => ({ c, idx })).filter(({ c }) => Number(c.pageNumber) === Number(page.pageNumber));
+        const paras = String(page.text || '').split(/\n{2,}/);
+        const body = paras.map((raw) => {
+          const para = raw.trim();
+          if (!para) return '';
+          const norm = para.toLowerCase().replace(/\s+/g, ' ');
+          const match = pageClauses.find(({ c }) => {
+            const probe = String(c.originalText || '').toLowerCase().replace(/\s+/g, ' ').slice(0, 55);
+            return probe.length >= 10 && norm.includes(probe);
+          });
+          if (match) {
+            const { c, idx } = match;
+            return `<div class="ci-highlight ${hlClass(c.riskLevel)}" data-uclause-idx="${idx}"><span class="ci-hl-label">${escapeSafe(c.riskLevel)} — ${escapeSafe(c.clauseName)}${c.sectionNumber ? ` (§${escapeSafe(c.sectionNumber)})` : ''}</span><div>${escapeSafe(para)}</div></div>`;
+          }
+          return `<p style="margin:8px 0;">${escapeSafe(para)}</p>`;
+        }).join('');
+        return `<div class="ci-doc-page-header">Page ${page.pageNumber}</div>${body}`;
+      }).join('');
+
+      surface.querySelectorAll('[data-uclause-idx]').forEach((el) => {
+        el.addEventListener('click', () => {
+          const c = clauses[Number(el.getAttribute('data-uclause-idx'))];
+          if (!c || !explainBox) return;
+          explainBox.classList.remove('hidden');
+          explainBox.innerHTML = `<strong>${escapeSafe(c.clauseName)}</strong> (Page ${c.pageNumber || 1}) — <b>${escapeSafe(c.riskLevel)}</b><br/><span>${escapeSafe(c.explanation)}</span>${c.potentialImpact ? `<br/><b>Impact:</b> ${escapeSafe(c.potentialImpact)}` : ''}<br/><span style="color:var(--primary);"><b>Recommended:</b> ${escapeSafe(c.recommendedAction)}</span>`;
+        });
+      });
+    }
+
+    function renderUnifiedMissingClauses(data) {
+      const container = document.getElementById('unified-missing-list');
+      if (!container) return;
+      const items = Array.isArray(data.missingClauses) ? data.missingClauses : [];
+      if (!items.length) {
+        container.innerHTML = '<p style="color:#15803d;">All expected provisions for this contract type appear present.</p>';
+        return;
+      }
+      container.innerHTML = items.map((m) => {
+        const cls = m.status === 'MISSING' ? 'ci-sev-high' : m.status === 'UNCLEAR' ? 'ci-sev-medium' : 'ci-sev-none';
+        return `<div class="ci-risk-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><strong>${escapeSafe(m.clauseName)}</strong><span class="ci-badge-pill ${cls}">${escapeSafe(String(m.status).replace('_', ' '))} • ${escapeSafe(m.importance)}</span></div><p style="font-size:0.86rem;margin:6px 0;">${escapeSafe(m.explanation)}</p><p style="font-size:0.83rem;color:var(--primary);"><b>Recommended:</b> ${escapeSafe(m.recommendedAddition)}</p></div>`;
+      }).join('');
+    }
+
+    function openOriginalDocument(category, title) {
+      if (!category || !title) return;
+      const url = `/public/uploads/${encodeURIComponent(category)}/${encodeURIComponent(title)}`;
+      window.open(url, '_blank');
+    }
+
+    // Tab Logic
+    const resTabs = document.querySelectorAll('.res-tab');
+    const resPanes = document.querySelectorAll('.tab-pane');
+    resTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        resTabs.forEach(t => t.classList.remove('active'));
+        resPanes.forEach(p => p.classList.add('hidden'));
+        tab.classList.add('active');
+        document.getElementById(tab.dataset.tab).classList.remove('hidden');
+      });
+    });
+
+    document.getElementById('res-export-btn').addEventListener('click', () => {
+      if (!currentReportText) return;
+      triggerDownload(currentReportText, 'Analysis');
+    });
+
+    function downloadDocumentIdx(idx) {
+      const data = docHistory[idx];
+      if (!data) return;
+      const text = getReportText(data);
+      triggerDownload(text, data.title);
+    }
+    
+    async function deleteDocument(dbId, idx) {
+      const doc = docHistory[idx];
+      if (!doc) return;
+
+      if (!confirm(`Are you sure you want to delete "${doc.title}"?`)) return;
+
+      try {
+        // 1. Delete from Server Uploads
+        await fetch('/api/delete-file', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            category: doc.documentType || 'Unknown',
+            filename: doc.title
+          })
+        });
+        
+        // 2. Delete from MongoDB
+        if (dbId) {
+          await fetch(`/api/documents/${dbId}`, { method: 'DELETE' });
+        }
+
+        // 3. Update local state
+        docHistory.splice(idx, 1);
+        renderLibrary();
+        updateDashboard();
+        
+      } catch (err) {
+        console.error("Deletion failed:", err);
+        alert("Failed to delete document from database.");
+      }
+    }
+
+    async function downloadMediaGroup(category, items, btn) {
+      if (!items || items.length === 0) {
+        alert("No items found in this category group.");
+        return;
+      }
+      
+      console.log(`Triggering server-side ZIP for category: "${category}"`);
+      
+      // We directly trigger the download from the server
+      const url = `/api/download-media/${encodeURIComponent(category)}`;
+      window.location.href = url;
+      
+      // Add a small delay then restore button (or just don't disable it since it's a direct link)
+      const originalText = btn.innerHTML;
+      btn.innerHTML = "Downloading...";
+      setTimeout(() => {
+        btn.innerHTML = originalText;
+      }, 2000);
+    }
+
+    async function downloadGroup(category, items, btn) {
+      if (!items || items.length === 0) return;
+      
+      const originalText = btn.innerHTML;
+      btn.innerHTML = "Preparing ZIP...";
+      btn.disabled = true;
+
+      const zip = new JSZip();
+      const folder = zip.folder(category);
+      
+      items.forEach(({ doc }) => {
+        const content = getReportText(doc);
+        const fileName = doc.title.replace(/[^a-z0-9]/gi, '_').toLowerCase() + '.txt';
+        folder.file(fileName, content);
+      });
+      
+      try {
+        const content = await zip.generateAsync({ type: 'blob' });
+        const url = URL.createObjectURL(content);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Aurora_${category}_Analysis_${Date.now()}.zip`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        console.error("ZIP Generation Error:", err);
+        alert("Failed to generate Analysis ZIP archive.");
+      } finally {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+      }
+    }
+    
+    function triggerDownload(text, filename) {
+      const blob = new Blob([text], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'DocInsight_Report_' + (filename || Date.now()) + '.txt';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+    
+     document.getElementById('res-share-btn').addEventListener('click', () => {
+      document.getElementById('share-modal').classList.remove('hidden');
+    });
+
+    function getShareText() {
+      const title = document.getElementById('res-val-type')?.innerText || 'Document Analysis';
+      const summary = document.getElementById('res-summary-text')?.innerText || '';
+      const risk = document.getElementById('res-risk-badge')?.innerText || '';
+      return `Analysis for: ${title}\nRisk Level: ${risk}\n\nSummary:\n${summary}\n\nShared via Aurora.ai`;
+    }
+
+    document.getElementById('share-whatsapp').addEventListener('click', () => {
+      const text = encodeURIComponent(getShareText());
+      window.open(`https://wa.me/?text=${text}`, '_blank');
+    });
+
+    document.getElementById('share-gmail').addEventListener('click', () => {
+      const title = document.getElementById('res-val-type')?.innerText || 'Document Analysis';
+      const body = encodeURIComponent(getShareText());
+      window.open(`mailto:?subject=Legal Analysis: ${title}&body=${body}`, '_blank');
+    });
+
+    document.getElementById('share-gdrive').addEventListener('click', () => {
+      alert("To save to Google Drive:\n1. Click Export to download the summary report.\n2. Upload the downloaded file to your Google Drive.");
+    });
+
+    async function sendChat(message) {
+      if (!message || !message.trim()) return;
+      if (!currentReportText) {
+         alert("Please analyze a document first.");
+         return;
+      }
+      
+      const chatMessages = document.getElementById('ai-chat-messages');
+      const welcome = document.getElementById('ai-welcome-state');
+      if (welcome) welcome.style.display = 'none';
+      
+      // User Msg
+      const userMsg = document.createElement('div');
+      userMsg.style.cssText = "background: var(--primary); color: white; padding: 10px 14px; border-radius: 12px 12px 0 12px; margin-bottom: 12px; align-self: flex-end; font-size: 0.9rem; max-width: 85%; word-wrap: break-word;";
+      userMsg.innerText = message;
+      chatMessages.appendChild(userMsg);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+      
+      // Loading Msg
+      const loadingMsg = document.createElement('div');
+      loadingMsg.style.cssText = "background: white; border: 1px solid var(--border-light); color: var(--text-light); padding: 10px 14px; border-radius: 12px 12px 12px 0; margin-bottom: 12px; align-self: flex-start; font-size: 0.9rem;";
+      loadingMsg.innerText = "Thinking...";
+      chatMessages.appendChild(loadingMsg);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+      
+      try {
+        const response = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message,
+            context: currentReportText,
+            isContract: Boolean(activeViewedDoc && activeViewedDoc.isContract),
+          })
+        });
+        const data = await response.json();
+        
+        chatMessages.removeChild(loadingMsg);
+        
+        if (response.ok) {
+           const aiMsg = document.createElement('div');
+           aiMsg.style.cssText = "background: white; border: 1px solid var(--border-light); color: var(--text-main); padding: 12px 16px; border-radius: 12px 12px 12px 0; margin-bottom: 12px; align-self: flex-start; font-size: 0.9rem; line-height: 1.5; max-width: 90%;";
+           aiMsg.innerText = data.response;
+           chatMessages.appendChild(aiMsg);
+        } else {
+           const errMsg = document.createElement('div');
+           errMsg.style.cssText = "color: var(--accent-red); font-size: 0.85rem; margin-bottom: 12px;";
+           errMsg.innerText = "Error: " + (data.error || "Failed to get response");
+           chatMessages.appendChild(errMsg);
+        }
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+      } catch(e) {
+        chatMessages.removeChild(loadingMsg);
+        const errMsg = document.createElement('div');
+        errMsg.style.cssText = "color: var(--accent-red); font-size: 0.85rem; margin-bottom: 12px;";
+        errMsg.innerText = "Connection error.";
+        chatMessages.appendChild(errMsg);
+      }
+    }
+
+    // --- Speech Synthesis ---
+    let isSpeaking = false;
+    let speechUtterance = null;
+
+    function toggleBatchSpeech() {
+      const listenBtn = document.getElementById('batch-listen-btn');
+      if (!listenBtn || !lastBatchResults || lastBatchResults.length === 0) return;
+
+      if (isSpeaking) {
+        window.speechSynthesis.cancel();
+        stopBatchSpeechUI();
+        return;
+      }
+
+      const total = lastBatchResults.length;
+      const categories = {};
+      lastBatchResults.forEach(r => {
+        const cat = r.documentType || 'Unknown';
+        categories[cat] = (categories[cat] || 0) + 1;
+      });
+
+      const catSummary = Object.entries(categories)
+        .map(([cat, count]) => `${count} ${cat}`)
+        .join(', ');
+
+      const textToRead = `Batch processing complete. I have successfully analyzed ${total} documents. The batch includes ${catSummary}. All files have been organized into their respective folders.`;
+
+      speechUtterance = new SpeechSynthesisUtterance(textToRead);
+      speechUtterance.onstart = () => {
+        isSpeaking = true;
+        listenBtn.classList.add('speaking');
+        listenBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;"><rect x="6" y="6" width="12" height="12"></rect></svg> Stop Listening`;
+      };
+      speechUtterance.onend = stopBatchSpeechUI;
+      speechUtterance.onerror = stopBatchSpeechUI;
+
+      window.speechSynthesis.speak(speechUtterance);
+    }
+
+    function stopBatchSpeechUI() {
+      const listenBtn = document.getElementById('batch-listen-btn');
+      if (!listenBtn) return;
+      isSpeaking = false;
+      listenBtn.classList.remove('speaking');
+      listenBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg> Listen to Summary`;
+    }
+
+    function toggleSpeech() {
+      const listenBtn = document.getElementById('res-listen-btn');
+      if (!listenBtn) return;
+
+      if (isSpeaking) {
+        window.speechSynthesis.cancel();
+        stopSpeechUI();
+        return;
+      }
+
+      const summary = document.getElementById('res-summary-text').innerText;
+      const highlights = Array.from(document.querySelectorAll('#res-highlights-list li')).map(li => li.innerText).join('. ');
+      const textToRead = `Analysis Summary: ${summary}. Key highlights include: ${highlights}`;
+
+      speechUtterance = new SpeechSynthesisUtterance(textToRead);
+      speechUtterance.rate = 1.0;
+      speechUtterance.pitch = 1.0;
+      
+      speechUtterance.onstart = () => {
+        isSpeaking = true;
+        listenBtn.classList.add('speaking');
+        listenBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12"></rect></svg> Stop Listening`;
+      };
+
+      speechUtterance.onend = () => {
+        stopSpeechUI();
+      };
+
+      speechUtterance.onerror = () => {
+        stopSpeechUI();
+      };
+
+      window.speechSynthesis.speak(speechUtterance);
+    }
+
+    function stopSpeechUI() {
+      const listenBtn = document.getElementById('res-listen-btn');
+      if (!listenBtn) return;
+      isSpeaking = false;
+      listenBtn.classList.remove('speaking');
+      listenBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg> Listen`;
+    }
+
+    // Attach listener using delegation or directly if element exists
+    document.addEventListener('click', (e) => {
+      if (e.target.id === 'res-listen-btn' || e.target.closest('#res-listen-btn')) {
+        toggleSpeech();
+      }
+      if (e.target.id === 'batch-listen-btn' || e.target.closest('#batch-listen-btn')) {
+        toggleBatchSpeech();
+      }
+    });
+
+    // Attach bell nav listeners
+    document.querySelectorAll('.bell-nav-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        switchView('schedules-view');
+      });
+    });
+
+    // Initial load
+    renderLibrary();
+
+    let progressInterval = null;
+
+    async function handleBulkUpload(files) {
+      if (!files || files.length === 0) return;
+      const fileList = Array.from(files);
+      const loading = document.getElementById('loading');
+      loading.classList.remove('hidden');
+      
+      const originalTitle = document.getElementById('pm-title').innerText;
+      const originalSubtitle = document.getElementById('pm-subtitle').innerText;
+
+      const batchResults = [];
+
+      for (let i = 0; i < fileList.length; i++) {
+        const file = fileList[i];
+        const statusPrefix = fileList.length > 1 ? `(${i + 1}/${fileList.length}) ` : '';
+        
+        // Update PM text to show progress
+        document.getElementById('pm-title').innerText = statusPrefix + 'Analyzing Document';
+        document.getElementById('pm-subtitle').innerText = file.name;
+        
+        const res = await handleSingleUpload(file);
+        if (res) {
+          if (Array.isArray(res)) batchResults.push(...res);
+          else batchResults.push(res);
+        }
+      }
+      
+      // Cleanup UI
+      document.getElementById('pm-title').innerText = originalTitle;
+      document.getElementById('pm-subtitle').innerText = originalSubtitle;
+      loading.classList.add('hidden');
+
+      // Show Batch Summary if more than 1 document was processed
+      if (batchResults.length > 1) {
+        showBatchSummary(batchResults);
+      } else if (batchResults.length === 1) {
+        // If it was a single file, jump straight to its summary report
+        viewDocument(0);
+      }
+    }
+
+    let lastBatchResults = [];
+
+    function showBatchSummary(results) {
+      lastBatchResults = results;
+      const modal = document.getElementById('batch-results-modal');
+      const stats = document.getElementById('batch-stats-text');
+      const list = document.getElementById('batch-items-list');
+      
+      stats.innerText = `Successfully processed ${results.length} documents. Each has been categorized and stored in its respective folder.`;
+      list.innerHTML = '';
+      
+      results.forEach((res, index) => {
+        const item = document.createElement('div');
+        item.style.cssText = "background: #f8fafd; border-radius: 12px; padding: 16px; border: 1px solid var(--border-light); display: flex; gap: 16px; align-items: flex-start; text-align: left;";
+        
+        const riskLevel = (res.risks && res.risks.length > 2) ? 'High' : (res.risks && res.risks.length > 0) ? 'Med' : 'Low';
+        const riskClass = riskLevel === 'High' ? 'badge-high' : riskLevel === 'Med' ? 'badge-med' : 'badge-low';
+
+        item.innerHTML = `
+          <div style="width: 40px; height: 40px; background: white; border-radius: 8px; display: flex; justify-content: center; align-items: center; flex-shrink: 0; color: var(--primary); box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 20px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+          </div>
+          <div style="flex: 1;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+              <h5 style="font-weight: 700; color: var(--text-main); font-size: 0.95rem;">${res.filename || 'Document'}</h5>
+              <span class="lib-badge ${riskClass}" style="font-size: 0.65rem; padding: 2px 8px;">${riskLevel} Risk</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; font-size: 0.75rem; color: var(--primary); font-weight: 600; margin-bottom: 6px;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+              ${res.documentType || 'Uncategorized'}
+            </div>
+            <p style="font-size: 0.85rem; color: var(--text-light); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">${res.summary || 'Analysis completed successfully.'}</p>
+          </div>
+        `;
+        list.appendChild(item);
+      });
+      
+      modal.classList.remove('hidden');
+    }
+
+    async function handleSingleUpload(file) {
+      document.getElementById('pm-filename').innerText = file.name;
+      
+      const pmFill = document.getElementById('pm-fill');
+      const pmPercent = document.getElementById('pm-percent');
+      
+      let p = 0;
+      pmFill.style.width = '0%';
+      pmPercent.innerText = '0%';
+      
+      document.getElementById('step-1').className = 'pm-step active';
+      document.getElementById('step-2').className = 'pm-step';
+      document.getElementById('step-3').className = 'pm-step';
+      
+      document.getElementById('spinner-1').classList.remove('hidden');
+      document.getElementById('spinner-2').classList.add('hidden');
+      document.getElementById('spinner-3').classList.add('hidden');
+      
+      if (progressInterval) clearInterval(progressInterval);
+      
+      p = 5;
+      const updateLoading = (val) => {
+        p = Math.min(val, 95);
+        pmFill.style.width = p + '%';
+        pmPercent.innerText = Math.floor(p) + '%';
+        
+        if (p >= 40) {
+          document.getElementById('step-1').className = 'pm-step completed';
+          document.getElementById('spinner-1').classList.add('hidden');
+          document.getElementById('step-2').className = 'pm-step active';
+          document.getElementById('spinner-2').classList.remove('hidden');
+        }
+      };
+
+      progressInterval = setInterval(() => {
+        if (p < 60) {
+          p += Math.random() * 10;
+        } else if (p < 95) {
+          p += Math.random() * 1.5;
+        }
+        updateLoading(p);
+      }, 400);
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      try {
+        const response = await fetch('/api/classify', {
+          method: 'POST',
+          body: formData
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+          clearInterval(progressInterval);
+          p = 100;
+          pmFill.style.width = '100%';
+          pmPercent.innerText = '100%';
+          
+          document.getElementById('step-2').className = 'pm-step completed';
+          document.getElementById('step-3').className = 'pm-step active';
+          document.getElementById('spinner-2').classList.add('hidden');
+          document.getElementById('spinner-3').classList.remove('hidden');
+          
+          const processResults = Array.isArray(data) ? data : [data];
+          
+          for (const res of processResults) {
+            const docEntry = {
+              title: res.filename || file.name,
+              documentType: res.documentType,
+              confidenceScore: res.confidenceScore,
+              processingTime: res.processingTime,
+              summary: res.summary,
+              clauses: res.clauses,
+              risks: res.risks,
+              due_date: res.due_date,
+              reminder_days: res.reminder_days,
+              isContract: Boolean(res.isContract),
+              contractType: res.contractType || '',
+              pageCount: res.pageCount || 1,
+              extractionMethod: res.extractionMethod || '',
+              aiModelUsed: res.aiModelUsed || '',
+              riskScore: res.riskScore || null,
+              contractClauses: res.contractClauses || [],
+              contractRisks: res.contractRisks || [],
+              missingClauses: res.missingClauses || [],
+              protectiveClauses: res.protectiveClauses || [],
+              pages: res.pages || [],
+              date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+            };
+
+            // Save to MongoDB
+            try {
+              if (!currentUser || !currentUser.id) {
+                alert("Session expired. Please log in again.");
+                logout();
+                return null;
+              }
+
+              const saveRes = await fetch('/api/documents', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId: currentUser.id, ...docEntry })
+              });
+              if (saveRes.ok) {
+                const savedDoc = await saveRes.json();
+                docHistory.unshift(savedDoc);
+              } else {
+                const errData = await saveRes.json();
+                console.error("Save error:", errData);
+                // Fallback to local entry if DB save fails
+                docHistory.unshift({ ...docEntry, _id: 'local_' + Date.now() });
+              }
+            } catch (err) {
+              console.error("Failed to save to DB:", err);
+              // Fallback to local entry if DB is down
+              docHistory.unshift({ ...docEntry, _id: 'local_' + Date.now() });
+            }
+
+            // Always update localStorage as a backup
+            localStorage.setItem(`docHistory_${currentUser.email}`, JSON.stringify(docHistory));
+
+            // Show Toast Notification for categorized file with strong highlighting
+            showToast(
+              'Document Organized', 
+              `<span style="color: var(--primary); font-weight: 800;">${file.name}</span> successfully identified as <span style="color: var(--accent-purple); font-weight: 800; text-decoration: underline;">${res.documentType}</span> and added to library.`,
+              'success'
+            );
+          }
+          
+          renderLibrary();
+          return data;
+        } else {
+          clearInterval(progressInterval);
+          console.error("Classification Error Details:", data);
+          alert('Error: ' + (data.details || data.error));
+          return null; // Return null to indicate error but allow loop to continue or exit
+        }
+      } catch (err) {
+        clearInterval(progressInterval);
+        console.error("Connection/Upload Error:", err);
+        alert('Upload failed. Is the server running?');
+        return null;
+      }
+    }
+
+
+
+    // Search Input
+    document.getElementById('lib-search').addEventListener('input', () => renderLibrary());
+
+    // Status & Risk filter dropdowns
+    document.getElementById('lib-status-filter').addEventListener('change', () => renderLibrary());
+    document.getElementById('lib-risk-filter').addEventListener('change', () => renderLibrary());
+
+    // --- Global Chat Logic ---
+    function toggleGlobalChat() {
+      document.getElementById('global-chat-window').classList.toggle('hidden');
+    }
+
+    async function sendGlobalChat() {
+      const input = document.getElementById('global-chat-input');
+      const message = input.value;
+      if (!message || !message.trim()) return;
+      input.value = '';
+
+      const chatMessages = document.getElementById('global-chat-messages');
+      
+      // User Msg
+      const userMsg = document.createElement('div');
+      userMsg.style.cssText = "background: var(--primary); color: white; padding: 10px 14px; border-radius: 12px 12px 0 12px; margin-bottom: 12px; align-self: flex-end; font-size: 0.9rem; max-width: 85%; word-wrap: break-word;";
+      userMsg.innerText = message;
+      chatMessages.appendChild(userMsg);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+      
+      // Loading Msg
+      const loadingMsg = document.createElement('div');
+      loadingMsg.style.cssText = "background: white; border: 1px solid var(--border-light); color: var(--text-light); padding: 10px 14px; border-radius: 12px 12px 12px 0; margin-bottom: 12px; align-self: flex-start; font-size: 0.9rem;";
+      loadingMsg.innerText = "Analyzing library...";
+      chatMessages.appendChild(loadingMsg);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+
+      // Build context from ALL doc history
+      let globalContext = docHistory.map(d => `Title: ${d.title}\nType: ${d.documentType}\nSummary: ${d.summary}\nRisks: ${(d.risks||[]).join(', ')}`).join('\n\n---\n\n');
+
+      try {
+        const response = await fetch('/api/global-chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, context: globalContext })
+        });
+        const data = await response.json();
+        
+        chatMessages.removeChild(loadingMsg);
+        
+        if (response.ok) {
+           const aiMsg = document.createElement('div');
+           aiMsg.style.cssText = "background: white; border: 1px solid var(--border-light); color: var(--text-main); padding: 12px 16px; border-radius: 12px 12px 12px 0; margin-bottom: 12px; align-self: flex-start; font-size: 0.9rem; line-height: 1.5; max-width: 90%;";
+           aiMsg.innerText = data.response;
+           chatMessages.appendChild(aiMsg);
+        } else {
+           const errMsg = document.createElement('div');
+           errMsg.style.cssText = "color: var(--accent-red); font-size: 0.85rem; margin-bottom: 12px;";
+           errMsg.innerText = "Error: " + (data.error || "Failed to get response");
+           chatMessages.appendChild(errMsg);
+        }
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+      } catch(e) {
+        chatMessages.removeChild(loadingMsg);
+        const errMsg = document.createElement('div');
+        errMsg.style.cssText = "color: var(--accent-red); font-size: 0.85rem; margin-bottom: 12px;";
+        errMsg.innerText = "Connection error.";
+        chatMessages.appendChild(errMsg);
+      }
+    }
+
+    // Initialize session after all functions are defined
+    window.addEventListener('DOMContentLoaded', checkSession);
+  </script>
+</body>
+</html>

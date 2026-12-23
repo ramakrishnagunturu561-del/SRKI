@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.local
+logs/
+data/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+tmp/
+temp/
+*.txt
+*.pdf
+*.zip
+frontend/public/uploads/
+frontend/public/process.log
